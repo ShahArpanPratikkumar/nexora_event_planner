@@ -80,7 +80,7 @@ function sendValidationError(res: Response, issues: Array<{ path: PropertyKey[];
   });
 }
 
-async function startServer() {
+export async function createApp() {
   await initDatabase();
 
   const app = express();
@@ -838,31 +838,39 @@ async function startServer() {
   });
 
   // ===========================================================================
-  // VITE DEV MIDDLEWARE OR PRODUCTION STATIC BUNDLE
+  // VITE DEV MIDDLEWARE OR PRODUCTION STATIC BUNDLE (skipped on Vercel)
   // ===========================================================================
-  const isProd = process.env.NODE_ENV === 'production';
-  const distDir = path.resolve(process.cwd(), 'dist');
+  if (!process.env.VERCEL) {
+    const isProd = process.env.NODE_ENV === 'production';
+    const distDir = path.resolve(process.cwd(), 'dist');
 
-  if (!isProd || !fs.existsSync(distDir)) {
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
+    if (!isProd || !fs.existsSync(distDir)) {
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    } else {
+      app.use(express.static(distDir));
+      app.get('*', (_req, res) => {
+        res.sendFile(path.join(distDir, 'index.html'));
+      });
+    }
   }
 
-  const PORT = Number(process.env.PORT) || 3000;
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[THE AGENT TRIO] Server listening on http://0.0.0.0:${PORT}`);
-  });
+  return app;
 }
 
-startServer().catch((err) => {
-  console.error('[THE AGENT TRIO] Fatal startup error:', err);
-  process.exit(1);
-});
+if (!process.env.VERCEL) {
+  createApp()
+    .then((app) => {
+      const PORT = Number(process.env.PORT) || 3000;
+      app.listen(PORT, '0.0.0.0', () => {
+        console.log(`[NEXORA] Server listening on http://0.0.0.0:${PORT}`);
+      });
+    })
+    .catch((err) => {
+      console.error('[NEXORA] Fatal startup error:', err);
+      process.exit(1);
+    });
+}
