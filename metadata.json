@@ -1,0 +1,6 @@
+{
+  "name": "THE AGENT TRIO",
+  "description": "AI-powered autonomous event planning platform where Mastermind, Workhorse, and Devil's Advocate collaborate to plan, budget, and risk-check events.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
