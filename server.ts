@@ -4,8 +4,9 @@ import path from 'node:path';
 import dotenv from 'dotenv';
 import express, { type Request, type Response, type NextFunction } from 'express';
 
-dotenv.config({ path: path.resolve(import.meta.dirname, '.env'), override: true });
-import { createServer as createViteServer } from 'vite';
+if (!process.env.VERCEL) {
+  dotenv.config({ path: path.resolve(process.cwd(), '.env'), override: true });
+}
 import {
   getLatestJobForEvent,
   getOrchestrationJob,
@@ -911,6 +912,7 @@ export async function createApp() {
     const distDir = path.resolve(process.cwd(), 'dist');
 
     if (!isProd || !fs.existsSync(distDir)) {
+      const { createServer: createViteServer } = await import('vite');
       const vite = await createViteServer({
         server: { middlewareMode: true },
         appType: 'spa',
