@@ -19,6 +19,14 @@ Single-prompt AI chatbots often hallucinate timelines, overlook schedule overlap
 
 ---
 
+## Documentation
+
+- [**System Architecture**](docs/ARCHITECTURE.md) — Multi-agent loop, SSE streaming, dual-mode DB persistence, and auth model.
+- [**REST API Reference**](docs/API.md) — Full endpoint reference, request/response envelopes, and auth rules.
+- [**Deployment & Setup Guide**](docs/DEPLOYMENT.md) — Environment variables, local development, and Vercel serverless deployment.
+
+---
+
 ## Multi-Agent Architecture
 
 ```mermaid
