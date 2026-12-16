@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, Download, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { PRIORITIES, type ChecklistTaskRecord, type PriorityLevel } from '../../lib/types';
 import { cn, formatDate } from '../lib/utils';
 import { Button, Input, Modal, ProgressBar, Select, Textarea } from './ui/Primitives';
@@ -28,6 +28,7 @@ interface ChecklistProps {
     },
   ) => Promise<void>;
   onDelete: (taskId: string) => Promise<void>;
+  onExportCsv?: () => void;
 }
 
 export function Checklist({
@@ -37,8 +38,11 @@ export function Checklist({
   onAdd,
   onEdit,
   onDelete,
+  onExportCsv,
 }: ChecklistProps) {
   const [filter, setFilter] = useState<'all' | 'pending' | 'completed'>('all');
+  const [priorityFilter, setPriorityFilter] = useState<'All' | PriorityLevel>('All');
+  const [searchQuery, setSearchQuery] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<ChecklistTaskRecord | null>(null);
   const [saving, setSaving] = useState(false);
@@ -54,10 +58,22 @@ export function Checklist({
   const completedCount = useMemo(() => tasks.filter((t) => t.completed).length, [tasks]);
 
   const visibleTasks = useMemo(() => {
-    if (filter === 'completed') return tasks.filter((t) => t.completed);
-    if (filter === 'pending') return tasks.filter((t) => !t.completed);
-    return tasks;
-  }, [tasks, filter]);
+    const q = searchQuery.trim().toLowerCase();
+    return tasks.filter((t) => {
+      if (filter === 'completed' && !t.completed) return false;
+      if (filter === 'pending' && t.completed) return false;
+      if (priorityFilter !== 'All' && t.priority !== priorityFilter) return false;
+      if (q) {
+        const matches =
+          t.title.toLowerCase().includes(q) ||
+          t.description.toLowerCase().includes(q) ||
+          t.assignedRole.toLowerCase().includes(q) ||
+          t.category.toLowerCase().includes(q);
+        if (!matches) return false;
+      }
+      return true;
+    });
+  }, [tasks, filter, priorityFilter, searchQuery]);
 
   const openAddModal = () => {
     setEditingTask(null);
@@ -148,10 +164,47 @@ export function Checklist({
                 </button>
               ))}
             </div>
+            {onExportCsv && tasks.length > 0 && (
+              <Button size="sm" variant="secondary" onClick={onExportCsv}>
+                <Download className="w-4 h-4" />
+                <span>Export CSV</span>
+              </Button>
+            )}
             <Button size="sm" onClick={openAddModal}>
               <Plus className="w-4 h-4" />
               <span>Add Task</span>
             </Button>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search tasks, role, or category..."
+              aria-label="Search checklist tasks"
+              className="w-full h-9 rounded-lg bg-[#0D0D16] border border-white/[0.08] pl-9 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-[#8B5CF6] focus:outline-none"
+            />
+          </div>
+          <div className="flex items-center gap-1 p-1 rounded-lg bg-[#0D0D16] border border-white/[0.08]">
+            {(['All', ...PRIORITIES] as const).map((level) => (
+              <button
+                key={level}
+                type="button"
+                onClick={() => setPriorityFilter(level)}
+                className={cn(
+                  'px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer',
+                  priorityFilter === level
+                    ? 'bg-[#22D3EE]/15 text-[#22D3EE] border border-[#22D3EE]/30'
+                    : 'text-slate-400 hover:text-white border border-transparent',
+                )}
+              >
+                {level}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -166,12 +219,25 @@ export function Checklist({
 
       {/* Checklist Items */}
       {visibleTasks.length === 0 ? (
-        <div className="rounded-2xl bg-[#11111B] border border-white/[0.08] p-10 text-center">
+        <div className="rounded-2xl bg-[#11111B] border border-white/[0.08] p-10 text-center space-y-3">
           <p className="text-sm text-slate-400">
             {tasks.length === 0
               ? 'No checklist items yet. Add your first operational task.'
-              : 'No tasks match this filter.'}
+              : 'No tasks match your current filters.'}
           </p>
+          {tasks.length > 0 && (filter !== 'all' || priorityFilter !== 'All' || searchQuery.trim()) && (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setFilter('all');
+                setPriorityFilter('All');
+                setSearchQuery('');
+              }}
+            >
+              Reset Filters
+            </Button>
+          )}
         </div>
       ) : (
         <div className="rounded-2xl bg-[#11111B] border border-white/[0.08] divide-y divide-white/[0.07]">
