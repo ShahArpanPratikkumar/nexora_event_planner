@@ -126,6 +126,15 @@ export const createExpenseSchema = z.object({
   notes: z.string().trim().max(400).default(''),
 });
 
+export const updateExpenseSchema = z.object({
+  category: z.enum(BUDGET_CATEGORIES).optional(),
+  title: z.string().trim().min(2, 'Expense title is required').max(140).optional(),
+  amount: z.coerce.number().positive('Expense amount must be greater than zero').max(100000000).optional(),
+  vendor: z.string().trim().max(120).optional(),
+  date: z.string().regex(DATE_REGEX, 'Date must use YYYY-MM-DD format').optional(),
+  notes: z.string().trim().max(400).optional(),
+});
+
 export const aiEventRequestSchema = z.object({
   eventId: z.string().trim().min(1, 'eventId is required'),
 });

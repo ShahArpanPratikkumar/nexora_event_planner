@@ -393,6 +393,27 @@ export const repository = {
     return expense;
   },
 
+  async updateExpense(
+    id: string,
+    userId: string,
+    patch: Partial<BudgetExpenseRecord>,
+  ): Promise<BudgetExpenseRecord | null> {
+    if (dbMode === 'mongodb') {
+      const doc = await BudgetExpenseModel.findOneAndUpdate(
+        { _id: id, userId },
+        { $set: patch },
+        { new: true },
+      ).lean();
+      return stripMongoId<BudgetExpenseRecord>(doc as Record<string, unknown> | null);
+    }
+    const store = ensureLocalStore();
+    const idx = store.expenses.findIndex((x) => x.id === id && x.userId === userId);
+    if (idx === -1) return null;
+    store.expenses[idx] = { ...store.expenses[idx], ...patch };
+    writeLocalStore(store);
+    return store.expenses[idx];
+  },
+
   async deleteExpense(id: string, userId: string): Promise<boolean> {
     if (dbMode === 'mongodb') {
       const res = await BudgetExpenseModel.deleteOne({ _id: id, userId });

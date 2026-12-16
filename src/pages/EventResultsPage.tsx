@@ -4,8 +4,10 @@ import {
   ArrowLeft,
   BrainCircuit,
   Calculator,
+  Calendar,
   CheckCircle2,
   Copy,
+  Download,
   FileDown,
   Mail,
   Pencil,
@@ -32,6 +34,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { api, ApiError, type EventDetailResponse } from '../lib/api';
+import { exportChecklistToCsv, exportExpensesToCsv, exportScheduleToIcs } from '../lib/exportUtils';
 import { exportEventPlanToPdf } from '../lib/pdfExport';
 import { cn, formatCurrency, formatDate, formatDateTime } from '../lib/utils';
 import { BudgetCard } from '../components/BudgetCard';
@@ -89,8 +92,9 @@ export function EventResultsPage({ eventId, currentPath, onNavigate }: EventResu
     specialInstructions: '',
   });
 
-  // Add expense modal state
+  // Add/Edit expense modal state
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<BudgetExpenseRecord | null>(null);
   const [outreachModalOpen, setOutreachModalOpen] = useState(false);
   const [savingExpense, setSavingExpense] = useState(false);
   const [expenseForm, setExpenseForm] = useState({
@@ -289,7 +293,33 @@ export function EventResultsPage({ eventId, currentPath, onNavigate }: EventResu
   };
 
   // Budget Expense Handlers
-  const handleAddExpense = async (e: React.FormEvent) => {
+  const openAddExpenseModal = () => {
+    setEditingExpense(null);
+    setExpenseForm({
+      category: 'Venue',
+      title: '',
+      amount: '',
+      vendor: '',
+      date: new Date().toISOString().slice(0, 10),
+      notes: '',
+    });
+    setExpenseModalOpen(true);
+  };
+
+  const openEditExpenseModal = (expense: BudgetExpenseRecord) => {
+    setEditingExpense(expense);
+    setExpenseForm({
+      category: expense.category,
+      title: expense.title,
+      amount: String(expense.amount),
+      vendor: expense.vendor,
+      date: expense.date,
+      notes: expense.notes,
+    });
+    setExpenseModalOpen(true);
+  };
+
+  const handleSaveExpense = async (e: React.FormEvent) => {
     e.preventDefault();
     const amount = Number(expenseForm.amount);
     if (!Number.isFinite(amount) || amount <= 0) {
@@ -298,17 +328,32 @@ export function EventResultsPage({ eventId, currentPath, onNavigate }: EventResu
     }
     setSavingExpense(true);
     try {
-      const { expense } = await api.createExpense({
-        eventId,
+      const payload = {
         category: expenseForm.category,
         title: expenseForm.title.trim(),
         amount,
         vendor: expenseForm.vendor.trim(),
         date: expenseForm.date,
         notes: expenseForm.notes.trim(),
-      });
-      setDetail((prev) => (prev ? { ...prev, expenses: [expense, ...prev.expenses] } : prev));
+      };
+      if (editingExpense) {
+        const { expense } = await api.updateExpense(editingExpense.id, payload);
+        setDetail((prev) =>
+          prev
+            ? { ...prev, expenses: prev.expenses.map((x) => (x.id === editingExpense.id ? expense : x)) }
+            : prev,
+        );
+        toast({ title: 'Expense updated', variant: 'success' });
+      } else {
+        const { expense } = await api.createExpense({
+          eventId,
+          ...payload,
+        });
+        setDetail((prev) => (prev ? { ...prev, expenses: [expense, ...prev.expenses] } : prev));
+        toast({ title: 'Actual expense recorded', variant: 'success' });
+      }
       setExpenseModalOpen(false);
+      setEditingExpense(null);
       setExpenseForm({
         category: 'Venue',
         title: '',
@@ -317,7 +362,6 @@ export function EventResultsPage({ eventId, currentPath, onNavigate }: EventResu
         date: new Date().toISOString().slice(0, 10),
         notes: '',
       });
-      toast({ title: 'Actual expense recorded', variant: 'success' });
     } catch (err) {
       toast({
         title: 'Could not save expense',
@@ -699,6 +743,17 @@ export function EventResultsPage({ eventId, currentPath, onNavigate }: EventResu
                     {plan.schedule.length} scheduled blocks · Programmatically checked for time overlaps and range validity.
                   </p>
                 </div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    exportScheduleToIcs(event, plan.schedule);
+                    toast({ title: 'Calendar (.ics) file downloaded', variant: 'success' });
+                  }}
+                >
+                  <Calendar className="w-4 h-4" />
+                  <span>Export .ics</span>
+                </Button>
               </div>
               <Timeline
                 items={plan.schedule}
@@ -755,7 +810,7 @@ export function EventResultsPage({ eventId, currentPath, onNavigate }: EventResu
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <h2 className="text-base font-semibold text-white">Category-Wise Allocation vs Actuals</h2>
-                  <Button size="sm" onClick={() => setExpenseModalOpen(true)}>
+                  <Button size="sm" onClick={openAddExpenseModal}>
                     <Plus className="w-4 h-4" />
                     <span>Record Actual Expense</span>
                   </Button>
@@ -775,13 +830,26 @@ export function EventResultsPage({ eventId, currentPath, onNavigate }: EventResu
 
               {/* Actual Expenses Ledger */}
               <div className="rounded-2xl bg-[#11111B] border border-white/[0.08] p-6 space-y-4">
-                <div className="flex items-center justify-between gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <h3 className="text-sm font-semibold text-white">Recorded Actual Expenses</h3>
                     <p className="text-xs text-slate-400">
                       Track vendor deposits and invoices directly against Workhorse&apos;s category estimates.
                     </p>
                   </div>
+                  {expenses.length > 0 && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        exportExpensesToCsv(event.eventName, expenses, currency);
+                        toast({ title: 'Expenses CSV exported', variant: 'success' });
+                      }}
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>Export CSV</span>
+                    </Button>
+                  )}
                 </div>
 
                 {expenses.length === 0 ? (
@@ -816,15 +884,25 @@ export function EventResultsPage({ eventId, currentPath, onNavigate }: EventResu
                             <td className="py-3 pr-4 text-right font-mono font-semibold tabular-nums text-white whitespace-nowrap">
                               {formatCurrency(exp.amount, currency)}
                             </td>
-                            <td className="py-3 text-right">
-                              <button
-                                type="button"
-                                onClick={() => void handleDeleteExpense(exp)}
-                                aria-label={`Delete expense ${exp.title}`}
-                                className="p-1.5 rounded text-slate-400 hover:text-[#FCA5A5] hover:bg-[#EF4444]/10 cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                            <td className="py-3 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditExpenseModal(exp)}
+                                  aria-label={`Edit expense ${exp.title}`}
+                                  className="p-1.5 rounded text-slate-400 hover:text-white hover:bg-white/[0.06] cursor-pointer"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleDeleteExpense(exp)}
+                                  aria-label={`Delete expense ${exp.title}`}
+                                  className="p-1.5 rounded text-slate-400 hover:text-[#FCA5A5] hover:bg-[#EF4444]/10 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         ))}
@@ -847,6 +925,10 @@ export function EventResultsPage({ eventId, currentPath, onNavigate }: EventResu
               onAdd={handleAddChecklist}
               onEdit={handleEditChecklist}
               onDelete={handleDeleteChecklist}
+              onExportCsv={() => {
+                exportChecklistToCsv(event.eventName, checklist);
+                toast({ title: 'Checklist CSV exported', variant: 'success' });
+              }}
             />
           )}
 
@@ -1181,14 +1263,17 @@ export function EventResultsPage({ eventId, currentPath, onNavigate }: EventResu
         </form>
       </Modal>
 
-      {/* Record Actual Expense Modal */}
+      {/* Record / Edit Actual Expense Modal */}
       <Modal
         open={expenseModalOpen}
-        onClose={() => setExpenseModalOpen(false)}
-        title="Record Actual Expense"
+        onClose={() => {
+          setExpenseModalOpen(false);
+          setEditingExpense(null);
+        }}
+        title={editingExpense ? 'Edit Actual Expense' : 'Record Actual Expense'}
         description="Compare real vendor invoices and deposits against Workhorse's budget breakdown."
       >
-        <form onSubmit={handleAddExpense} className="space-y-4">
+        <form onSubmit={handleSaveExpense} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Select
               label="Budget Category"
@@ -1243,11 +1328,18 @@ export function EventResultsPage({ eventId, currentPath, onNavigate }: EventResu
             onChange={(e) => setExpenseForm((f) => ({ ...f, notes: e.target.value }))}
           />
           <div className="flex items-center justify-end gap-3 pt-2">
-            <Button type="button" variant="secondary" onClick={() => setExpenseModalOpen(false)}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setExpenseModalOpen(false);
+                setEditingExpense(null);
+              }}
+            >
               Cancel
             </Button>
             <Button type="submit" loading={savingExpense}>
-              Save Expense
+              {editingExpense ? 'Update Expense' : 'Save Expense'}
             </Button>
           </div>
         </form>
