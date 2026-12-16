@@ -206,6 +206,12 @@ export const api = {
     });
   },
 
+  duplicateEvent(eventId: string) {
+    return request<{ event: EventRecord }>(`/api/events/${encodeURIComponent(eventId)}/duplicate`, {
+      method: 'POST',
+    });
+  },
+
   exportEvent(eventId: string) {
     return request<{
       exportedAt: string;
@@ -283,6 +289,16 @@ export const api = {
   }) {
     return request<{ expense: BudgetExpenseRecord }>('/api/budget/expenses', {
       method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateExpense(
+    expenseId: string,
+    payload: Partial<Pick<BudgetExpenseRecord, 'category' | 'title' | 'amount' | 'vendor' | 'date' | 'notes'>>,
+  ) {
+    return request<{ expense: BudgetExpenseRecord }>(`/api/budget/expenses/${encodeURIComponent(expenseId)}`, {
+      method: 'PUT',
       body: JSON.stringify(payload),
     });
   },

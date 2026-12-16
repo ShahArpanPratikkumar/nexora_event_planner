@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, ArrowUpRight, CheckCircle2, Clock, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowUpRight, CheckCircle2, Clock, Copy, Trash2 } from 'lucide-react';
 import type { EnrichedEvent } from '../lib/api';
 import { cn, formatCurrency, formatDate } from '../lib/utils';
 import { ProgressBar } from './ui/Primitives';
@@ -7,10 +7,11 @@ import { ProgressBar } from './ui/Primitives';
 interface EventCardProps {
   event: EnrichedEvent;
   onOpen: (eventId: string) => void;
+  onDuplicate?: (eventId: string) => void;
   onDelete?: (eventId: string) => void;
 }
 
-export function EventCard({ event, onOpen, onDelete }: EventCardProps) {
+export function EventCard({ event, onOpen, onDuplicate, onDelete }: EventCardProps) {
   const plan = event.latestPlanSummary;
   const currency = event.preferences.currency;
   const completed = event.checklistProgress.completed;
@@ -100,23 +101,41 @@ export function EventCard({ event, onOpen, onDelete }: EventCardProps) {
           />
         )}
 
-        {onDelete && (
+        {(onDuplicate || onDelete) && (
           <div className="flex items-center justify-between pt-1">
             <span className="text-xs text-slate-500">
               {plan ? `v${plan.version} · ${plan.reviewCount} review round${plan.reviewCount === 1 ? '' : 's'}` : 'Not generated yet'}
             </span>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onDelete(event.id);
-              }}
-              aria-label={`Delete ${event.eventName}`}
-              className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-[#FCA5A5] transition-colors px-2 py-1 rounded-md hover:bg-[#EF4444]/10 cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Delete</span>
-            </button>
+            <div className="flex items-center gap-1">
+              {onDuplicate && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onDuplicate(event.id);
+                  }}
+                  aria-label={`Duplicate ${event.eventName}`}
+                  className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-white transition-colors px-2 py-1 rounded-md hover:bg-white/[0.06] cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Duplicate</span>
+                </button>
+              )}
+              {onDelete && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onDelete(event.id);
+                  }}
+                  aria-label={`Delete ${event.eventName}`}
+                  className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-[#FCA5A5] transition-colors px-2 py-1 rounded-md hover:bg-[#EF4444]/10 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete</span>
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>

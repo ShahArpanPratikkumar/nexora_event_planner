@@ -41,6 +41,7 @@ import {
   registerSchema,
   updateChecklistSchema,
   updateEventSchema,
+  updateExpenseSchema,
 } from './lib/validation.ts';
 
 function toPublicUser(user: UserRecord): PublicUser {
@@ -91,8 +92,22 @@ export async function createApp() {
   const aiRateLimit = createRateLimiter({ windowMs: 60_000, max: 12, label: 'ai' });
 
   // ===========================================================================
-  // SYSTEM STATUS (non-sensitive capability metadata)
+  // SYSTEM STATUS & HEALTH (non-sensitive capability metadata)
   // ===========================================================================
+  app.get('/api/health', (_req: Request, res: Response) => {
+    const provider = getAIProvider();
+    res.json({
+      success: true,
+      data: {
+        status: 'ok',
+        uptimeSeconds: Math.floor(process.uptime()),
+        timestamp: new Date().toISOString(),
+        dbMode: getDatabaseMode(),
+        aiConfigured: provider.isConfigured(),
+      },
+    });
+  });
+
   app.get('/api/system/status', (_req: Request, res: Response) => {
     const provider = getAIProvider();
     const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim() || null;
@@ -528,6 +543,39 @@ export async function createApp() {
     }
   });
 
+  app.post('/api/events/:id/duplicate', requireAuth, requireFullAccount, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const userId = req.user!.sub;
+      const eventId = String(req.params.id);
+      const existing = await repository.findEventById(eventId);
+      if (!existing || existing.userId !== userId) {
+        res.status(404).json({ success: false, error: 'Event not found.' });
+        return;
+      }
+
+      const now = new Date().toISOString();
+      const suffix = ' (Copy)';
+      const baseName = existing.eventName.slice(0, Math.max(1, 120 - suffix.length));
+      const cloned: EventRecord = {
+        ...existing,
+        id: crypto.randomUUID(),
+        eventName: `${baseName}${suffix}`,
+        status: 'draft',
+        isDemo: false,
+        preferences: {
+          ...existing.preferences,
+          spendingPriorities: [...existing.preferences.spendingPriorities],
+        },
+        createdAt: now,
+        updatedAt: now,
+      };
+      await repository.createEvent(cloned);
+      res.status(201).json({ success: true, data: { event: cloned } });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   app.get('/api/events/:id/export', requireAuth, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const userId = req.user!.sub;
@@ -802,6 +850,24 @@ export async function createApp() {
           remainingActualBudget: Math.round((event.totalBudget - totalActualSpent) * 100) / 100,
         },
       });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.put('/api/budget/expenses/:id', requireAuth, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const parsed = updateExpenseSchema.safeParse(req.body);
+      if (!parsed.success) {
+        sendValidationError(res, parsed.error.issues);
+        return;
+      }
+      const updated = await repository.updateExpense(String(req.params.id), req.user!.sub, parsed.data);
+      if (!updated) {
+        res.status(404).json({ success: false, error: 'Expense not found.' });
+        return;
+      }
+      res.json({ success: true, data: { expense: updated } });
     } catch (err) {
       next(err);
     }

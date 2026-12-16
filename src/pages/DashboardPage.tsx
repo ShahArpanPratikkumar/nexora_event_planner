@@ -13,6 +13,7 @@ import {
   ShieldAlert,
   Sparkles,
 } from 'lucide-react';
+import { EVENT_TYPES, type EventType } from '../../lib/types';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { api, type EnrichedEvent } from '../lib/api';
@@ -39,6 +40,8 @@ export function DashboardPage({ currentPath, activeView = 'overview', onNavigate
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'planned' | 'draft'>('all');
+  const [typeFilter, setTypeFilter] = useState<'all' | EventType>('all');
+  const [sortBy, setSortBy] = useState<'recent' | 'date-asc' | 'budget-desc' | 'name-asc'>('recent');
 
   const loadEvents = useCallback(async () => {
     setLoading(true);
@@ -56,6 +59,37 @@ export function DashboardPage({ currentPath, activeView = 'overview', onNavigate
   useEffect(() => {
     void loadEvents();
   }, [loadEvents]);
+
+  const handleDuplicate = async (eventId: string) => {
+    if (user?.isDemo) {
+      toast({
+        title: 'Sign in required',
+        description: 'Demo Mode is read-only. Sign in with Google or email to duplicate events.',
+        variant: 'info',
+      });
+      return;
+    }
+    try {
+      const { event: cloned } = await api.duplicateEvent(eventId);
+      const enrichedClone: EnrichedEvent = {
+        ...cloned,
+        latestPlanSummary: null,
+        checklistProgress: { completed: 0, total: 0 },
+      };
+      setEvents((prev) => [enrichedClone, ...prev]);
+      toast({
+        title: 'Event duplicated',
+        description: `Created "${cloned.eventName}" as a new draft.`,
+        variant: 'success',
+      });
+    } catch (err) {
+      toast({
+        title: 'Could not duplicate event',
+        description: err instanceof Error ? err.message : 'Please try again.',
+        variant: 'error',
+      });
+    }
+  };
 
   const handleDelete = async (eventId: string) => {
     const target = events.find((e) => e.id === eventId);
@@ -99,9 +133,10 @@ export function DashboardPage({ currentPath, activeView = 'overview', onNavigate
 
   const filteredEvents = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return events.filter((e) => {
+    const list = events.filter((e) => {
       if (statusFilter === 'planned' && !e.latestPlanSummary) return false;
       if (statusFilter === 'draft' && e.latestPlanSummary) return false;
+      if (typeFilter !== 'all' && e.eventType !== typeFilter) return false;
       if (!q) return true;
       return (
         e.eventName.toLowerCase().includes(q) ||
@@ -109,7 +144,14 @@ export function DashboardPage({ currentPath, activeView = 'overview', onNavigate
         e.location.toLowerCase().includes(q)
       );
     });
-  }, [events, search, statusFilter]);
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'date-asc') return a.eventDate.localeCompare(b.eventDate);
+      if (sortBy === 'budget-desc') return b.totalBudget - a.totalBudget;
+      if (sortBy === 'name-asc') return a.eventName.localeCompare(b.eventName);
+      return b.createdAt.localeCompare(a.createdAt);
+    });
+  }, [events, search, statusFilter, typeFilter, sortBy]);
 
   const activityItems: ActivityFeedItem[] = useMemo(() => {
     const list: ActivityFeedItem[] = [];
@@ -481,8 +523,8 @@ export function DashboardPage({ currentPath, activeView = 'overview', onNavigate
                 </div>
               )}
 
-              {/* Search & Filter */}
-              <div className="flex flex-wrap items-center justify-between gap-4">
+              {/* Search, Filter & Sort */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="relative flex-1 min-w-[240px] max-w-md">
                   <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
@@ -493,21 +535,47 @@ export function DashboardPage({ currentPath, activeView = 'overview', onNavigate
                     className="w-full h-10 rounded-lg bg-[#101016] border border-white/10 pl-10 pr-3.5 text-sm text-white placeholder:text-slate-500 focus:border-[#8B5CF6]"
                   />
                 </div>
-                <div className="flex items-center gap-1.5 rounded-lg bg-[#101016] border border-white/[0.08] p-1 text-xs">
-                  {(['all', 'planned', 'draft'] as const).map((tab) => (
-                    <button
-                      key={tab}
-                      type="button"
-                      onClick={() => setStatusFilter(tab)}
-                      className={`px-3 py-1.5 rounded-md font-medium capitalize transition-colors cursor-pointer ${
-                        statusFilter === tab
-                          ? 'bg-[#8B5CF6] text-white'
-                          : 'text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      {tab}
-                    </button>
-                  ))}
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <select
+                    aria-label="Filter by event type"
+                    value={typeFilter}
+                    onChange={(e) => setTypeFilter(e.target.value as 'all' | EventType)}
+                    className="h-10 rounded-lg bg-[#101016] border border-white/10 px-3 text-xs text-slate-200 focus:border-[#8B5CF6] focus:outline-none cursor-pointer"
+                  >
+                    <option value="all">All Types</option>
+                    {EVENT_TYPES.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Sort events"
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as 'recent' | 'date-asc' | 'budget-desc' | 'name-asc')}
+                    className="h-10 rounded-lg bg-[#101016] border border-white/10 px-3 text-xs text-slate-200 focus:border-[#8B5CF6] focus:outline-none cursor-pointer"
+                  >
+                    <option value="recent">Sort: Recently Created</option>
+                    <option value="date-asc">Sort: Soonest Date</option>
+                    <option value="budget-desc">Sort: Highest Budget</option>
+                    <option value="name-asc">Sort: Name (A–Z)</option>
+                  </select>
+                  <div className="flex items-center gap-1.5 rounded-lg bg-[#101016] border border-white/[0.08] p-1 text-xs">
+                    {(['all', 'planned', 'draft'] as const).map((tab) => (
+                      <button
+                        key={tab}
+                        type="button"
+                        onClick={() => setStatusFilter(tab)}
+                        className={`px-3 py-1.5 rounded-md font-medium capitalize transition-colors cursor-pointer ${
+                          statusFilter === tab
+                            ? 'bg-[#8B5CF6] text-white'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {tab}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
 
@@ -563,6 +631,7 @@ export function DashboardPage({ currentPath, activeView = 'overview', onNavigate
                           key={ev.id}
                           event={ev}
                           onOpen={(id) => onNavigate(`/events/${id}`)}
+                          onDuplicate={handleDuplicate}
                           onDelete={handleDelete}
                         />
                       ))}
